@@ -1,7 +1,8 @@
 const express = require('express');
 const fs = require('fs');
 const app = express();
-app.use(express.json());const SEGREDO = process.env.SEGREDO_WEBHOOK;
+app.use(express.json());
+const SEGREDO = process.env.SEGREDO_WEBHOOK;
 
 let ledger = [];
 try { ledger = JSON.parse(fs.readFileSync('ledger.json')); } catch {}
@@ -14,7 +15,7 @@ function saldoAtual(cliente) {
 
 app.post('/webhook/pix', (req, res) => {
   const { id, valor, cliente } = req.body;
-  if (req.headers['x-segredo'] !== SEGREDO ) {
+  if (req.headers['x-segredo'] !== SEGREDO) {
     return res.status(401).json({ ok: false, motivo: 'webhook nao autorizado' });
   }
   if (ledger.find(x => x.id == id)) return res.json({ ok: false, motivo: 'duplicado' });
@@ -33,13 +34,15 @@ app.get('/saldo/:cliente', (req, res) => {
 });
 
 app.post('/saque', (req, res) => {
-  const { id, usdt, cliente } = req.body;
+  const { id, usdt, cliente, carteira } = req.body;
+  if (!carteira) return res.status(400).json({ ok: false, motivo: 'carteira obrigatoria' });
   if (ledger.find(x => x.id == id)) return res.json({ ok: false, motivo: 'duplicado' });
   const saldo = saldoAtual(cliente);
   if (usdt > saldo) return res.json({ ok: false, motivo: 'saldo insuficiente', cliente, saldo });
-  ledger.push({ id, cliente, tipo: 'saque', usdt: -usdt, data: new Date() });
+  const txid = 'sim-' + id;
+  ledger.push({ id, cliente, tipo: 'saque', usdt: -usdt, carteira, status: 'pendente', txid, data: new Date() });
   fs.writeFileSync('ledger.json', JSON.stringify(ledger, null, 2));
-  res.json({ ok: true, cliente, sacado: usdt, saldo: +(saldo - usdt).toFixed(2) });
+  res.json({ ok: true, cliente, sacado: usdt, carteira, status: 'pendente', txid, saldo: +(saldo - usdt).toFixed(2) });
 });
 
 app.listen(3000, () => console.log('rodando 3000'));
