@@ -13,16 +13,16 @@ function saldoAtual(cliente) {
     .reduce((s, x) => s + x.usdt, 0);
 }
 
-app.post('/webhook/pix', (req, res) => {
-  const { id, valor, cliente } = req.body;
-  if (req.headers['x-segredo'] !== SEGREDO) {
-    return res.status(401).json({ ok: false, motivo: 'webhook nao autorizado' });
+app.post('/saque/confirmar', (req, res) => {
+  const { id } = req.body;
+  const saque = ledger.find(x => x.id == id && x.tipo == 'saque');
+  if (!saque) return res.status(404).json({ ok: false, motivo: 'saque nao encontrado' });
+  if (ledger.find(x => x.tipo == 'confirmacao_saque' && x.ref == id)) {
+    return res.json({ ok: false, motivo: 'ja confirmado' });
   }
-  if (ledger.find(x => x.id == id)) return res.json({ ok: false, motivo: 'duplicado' });
-  const usdt = +(valor * 0.99 / 5.5).toFixed(2);
-  ledger.push({ id, cliente, valor, usdt, data: new Date() });
+  ledger.push({ id: 'conf-' + id, ref: id, cliente: saque.cliente, tipo: 'confirmacao_saque', usdt: 0, status: 'confirmado', txid: saque.txid, data: new Date() });
   fs.writeFileSync('ledger.json', JSON.stringify(ledger, null, 2));
-  res.json({ ok: true, cliente, valor, usdt });
+  res.json({ ok: true, id, status: 'confirmado', txid: saque.txid });
 });
 
 app.get('/ledger', (req, res) => res.json(ledger));
